@@ -487,6 +487,13 @@ def _positionen(
     versand = _betrag(summen, "deliveryCost")
     if versand is None:
         versand = versand_aus_positionen
+    # Kombiversand: eBay meldet die Versandkosten je Stück und zieht die Ersparnis als deliveryDiscount
+    # wieder ab. Auf die Rechnung gehört nur, was der Käufer für den Versand tatsächlich zahlt.
+    versandrabatt = _betrag(summen, "deliveryDiscount")
+    if versandrabatt:
+        versand -= abs(versandrabatt)
+        if versand < 0:
+            raise ValueError("Versandrabatt ist höher als die Versandkosten – bitte von Hand abrechnen")
     positionen += [position(text, Decimal(1), anteil, satz)
                    for text, anteil, satz in _anteilig(einst.versandkosten_text, versand, wert_je_satz)]
 
@@ -521,16 +528,14 @@ def _anteilig(text: str, betrag: Decimal, wert_je_satz: dict[Decimal, Decimal]):
 
 
 def _rest_erklaeren(rest, summen, rabatte_schon_erfasst, wert_je_satz, einst, position, gesamt) -> list[Position]:
-    """Erklärt eine Differenz zum eBay-Gesamtbetrag mit Rabatt, Versandrabatt oder Preisanpassung.
-    Lässt sie sich nicht erklären, wird die Bestellung nicht automatisch abgerechnet."""
+    """Erklärt eine Differenz zum eBay-Gesamtbetrag mit Rabatt oder Preisanpassung (ein Versandrabatt
+    ist schon mit den Versandkosten verrechnet). Lässt sie sich nicht erklären, wird die Bestellung
+    nicht automatisch abgerechnet."""
     einziger_satz = next(iter(wert_je_satz)) if len(wert_je_satz) == 1 else None
     kandidaten = []
     rabatt = _betrag(summen, "priceDiscount")
     if rabatt and not rabatte_schon_erfasst:
         kandidaten.append(("Rabatt", -abs(rabatt)))
-    versandrabatt = _betrag(summen, "deliveryDiscount")
-    if versandrabatt:
-        kandidaten.append(("Versandrabatt", -abs(versandrabatt)))
     anpassung = _betrag(summen, "adjustment")
     if anpassung:
         kandidaten.append(("Preisanpassung", anpassung))

@@ -181,9 +181,11 @@ Käuferhinweis zur Rechnungsanschrift) werden schon vor dem Versand gemeldet, da
   Adresse nur etwa 14 Tage nach dem Kauf, für den täglichen Lauf reicht das. Kann eBay eine Mail nicht
   zustellen, schickt eBay eine Nachricht an die Absenderadresse. Behalten Sie deshalb `bcc` auf Ihre
   eigene Adresse und schauen Sie in den ersten Tagen in Ihr Postfach.
-* **Versandkosten, Rabatte, Versandrabatte und Preisanpassungen** werden als eigene Positionen
-  aufgeführt. Bei gemischten Steuersätzen (`[ebay.ust_saetze]`) werden die Versandkosten anteilig
-  aufgeteilt.
+* **Versandkosten, Rabatte und Preisanpassungen** werden als eigene Positionen aufgeführt. Einen
+  Versandrabatt (z. B. bei Kombiversand, wenn eBay die Versandkosten je Stück meldet) verrechnet das
+  Programm direkt mit den Versandkosten: Auf der Rechnung steht nur, was der Käufer für den Versand
+  tatsächlich zahlt. Bei gemischten Steuersätzen (`[ebay.ust_saetze]`) werden die Versandkosten
+  anteilig aufgeteilt.
 * **Zahlungshinweis:** Die eBay-Vorlage schreibt „Die Zahlung wird über eBay abgewickelt“ statt „bereits
   bezahlt“, weil Käufer mit Klarna-Rechnung oder Ratenkauf den Betrag zu diesem Zeitpunkt noch Klarna schulden.
 * **Rechnungsanschrift** ist die beim eBay-Konto des Käufers hinterlegte Adresse, ersatzweise die

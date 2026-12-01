@@ -305,10 +305,27 @@ def test_rabatte_nur_in_der_summe(vorzeichen):
         summen={"priceDiscount": euro(f"{vorzeichen}5.00"), "deliveryDiscount": euro(f"{vorzeichen}4.90")},
     ))
     assert not b.fehler, b.grund
+    # Der Versandrabatt hebt die Versandkosten ganz auf → keine Versandzeile, kein „Versandrabatt“
     assert [(p.artikel, p.gesamt) for p in b.positionen] == [
-        ("Teeservice", Decimal("50.00")), ("Versandkosten", Decimal("4.90")),
-        ("Rabatt", Decimal("-5.00")), ("Versandrabatt", Decimal("-4.90")),
+        ("Teeservice", Decimal("50.00")), ("Rabatt", Decimal("-5.00")),
     ]
+
+
+def test_kombiversand_zeigt_nur_die_tatsaechlichen_versandkosten():
+    # 4 Stück, Versand 4,99 € je Stück, bei Kombiversand nur einmal berechnet
+    b = auswerten(bestellung(
+        positionen=[artikel("Osram Dulux L 18W", "9.95", 4, discountedLineItemCost=euro("37.80"))],
+        versand="19.96", gesamt="42.79", summen={"deliveryDiscount": euro("-14.97")},
+    ))
+    assert not b.fehler, b.grund
+    assert [(p.artikel, p.gesamt) for p in b.positionen] == [
+        ("Osram Dulux L 18W", Decimal("39.80")), ("Rabatt", Decimal("-2.00")), ("Versandkosten", Decimal("4.99")),
+    ]
+
+
+def test_versandrabatt_hoeher_als_versandkosten():
+    b = auswerten(bestellung(versand="4.99", gesamt="49.95", summen={"deliveryDiscount": euro("-9.98")}))
+    assert b.fehler and "Versandrabatt" in b.grund
 
 
 def test_summe_passt_nicht_wird_nicht_abgerechnet():
