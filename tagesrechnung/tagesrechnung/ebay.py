@@ -60,6 +60,10 @@ class EbayFehler(Exception):
     pass
 
 
+class EbayNichtErreichbar(EbayFehler):
+    """Netzwerkproblem – mit der eBay-Freigabe ist alles in Ordnung."""
+
+
 # Käuferhinweise, die wahrscheinlich die Rechnung betreffen („Rechnung bitte auf Fa. … GmbH“)
 _RECHNUNGSHINWEIS = re.compile(
     r"rechnung|firma|\bfa\b|gmbh|\bag\b|\bug\b|\bkg\b|\bohg\b|\bgbr\b|\be\.\s?[kv]\.|\bust\b|ust-?id|"
@@ -91,7 +95,7 @@ def _http(methode: str, url: str, kopf: dict[str, str], daten: bytes | None = No
         except (urllib.error.URLError, TimeoutError, OSError) as fehler:
             grund = getattr(fehler, "reason", fehler)
             if versuch == len(WARTEZEITEN):
-                raise EbayFehler(f"eBay ist nicht erreichbar ({grund})") from None
+                raise EbayNichtErreichbar(f"eBay ist nicht erreichbar ({grund})") from None
             log.warning("eBay nicht erreichbar (%s) – neuer Versuch in %d Sekunden", grund, WARTEZEITEN[versuch])
             time.sleep(WARTEZEITEN[versuch])
     raise AssertionError("unerreichbar")
@@ -175,6 +179,8 @@ class EbayKonto:
             daten = self._token_anfrage(
                 {"grant_type": "refresh_token", "refresh_token": zugang["refresh_token"], "scope": SCOPE}
             )
+        except EbayNichtErreichbar:
+            raise
         except EbayFehler as fehler:
             raise EbayFehler(f"{fehler}. Falls die Freigabe widerrufen wurde: tagesrechnung ebay-verbinden") from None
         zugang["access_token"] = daten["access_token"]

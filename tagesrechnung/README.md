@@ -62,7 +62,8 @@ Im Ordner `probelauf/` liegen danach die Rechnungen als PDF und die E-Mails als 
    ./tagesrechnung.sh ausfuehren --probelauf --nachholen 14 --ohne-abrechnen-ab
    open probelauf
    ```
-6. **Täglichen Lauf einschalten** (17:00 Uhr; schläft der Mac, läuft er beim Aufwachen):
+6. **Täglichen Lauf einschalten** (17:00 Uhr; schläft der Mac, läuft er beim Aufwachen
+   und wartet bei Bedarf bis zu 4 Stunden auf das Internet):
    ```bash
    bash deploy/macos/zeitplan.sh an        # aus: … aus · Stand: … status
    ```

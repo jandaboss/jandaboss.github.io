@@ -25,6 +25,7 @@ ABEND = datetime(2026, 11, 22, 23, 55, tzinfo=BERLIN)
 CODE = "v^1.1#i^1#f^0#r^1#I^3#p^3#t^Ul41XzA6MkM="
 CODE_IN_URL = quote(CODE, safe="")  # so hängt eBay den Code an die Weiterleitungsadresse
 RELAIS = "1a2b3c4d5e@members.ebay.com"
+ECHTES_HTTP = ebay._http  # der Server in den Tests ersetzt es
 
 
 def euro(wert):
@@ -527,6 +528,55 @@ def test_dauerhafte_stoerung_wird_gemeldet(monkeypatch):
     monkeypatch.setattr(ebay.time, "sleep", lambda s: None)
     with pytest.raises(ebay.EbayFehler, match="eBay ist nicht erreichbar"):
         ebay._http("GET", "https://api.ebay.com/x", {})
+
+
+def test_ohne_netz_kein_hinweis_auf_widerrufene_freigabe(projekt, server, monkeypatch):
+    import urllib.request
+
+    konfig = verbunden(projekt, server)
+    datei = projekt.ordner / "ebay-zugang.json"
+    datei.write_text(json.dumps(json.loads(datei.read_text()) | {"access_token_ablauf": 0}))
+
+    def urlopen(anfrage, timeout=None, context=None):
+        raise OSError(8, "nodename nor servname provided, or not known")
+
+    monkeypatch.setattr(ebay, "_http", ECHTES_HTTP)
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(ebay.time, "sleep", lambda s: None)
+    (fehler,) = ausfuehren(konfig, TAG, versand=FalscherVersand(), jetzt=ABEND).datenfehler
+    assert "eBay ist nicht erreichbar" in fehler and "ebay-verbinden" not in fehler
+
+
+def test_warten_bis_das_internet_da_ist(projekt, server, monkeypatch):
+    from tagesrechnung import netz
+
+    konfig = verbunden(projekt, server)
+    server.bestellungen = [bestellung()]
+    versuche, pausen = [], []
+    monkeypatch.setattr(netz, "_erreichbar", lambda rechner, port: versuche.append(port) or len(versuche) > 3)
+    monkeypatch.setattr(netz.time, "sleep", pausen.append)
+    c = ["ausfuehren", "-c", str(projekt.config), "--datum", "22.11.2026", "--probelauf"]
+    assert cli.main([*c, "--auf-internet-warten", "240"]) == 0
+    assert versuche == [443] * 4 and pausen == [60] * 3
+    assert len(list(konfig.speicher.probelauf.rglob("*.eml"))) == 1
+
+    versuche.clear()
+    assert cli.main(c) == 0 and not versuche  # ohne Schalter wird nicht gewartet
+
+
+def test_warten_auf_internet_hat_ein_ende(monkeypatch):
+    import socket
+
+    from tagesrechnung import netz
+
+    def verbinden(ziel, timeout=None):
+        raise socket.gaierror(8, "nodename nor servname provided, or not known")
+
+    pausen = []
+    monkeypatch.setattr(netz.socket, "create_connection", verbinden)
+    monkeypatch.setattr(netz.time, "sleep", pausen.append)
+    assert netz.auf_internet_warten("api.ebay.com", 443, 5) is False
+    assert pausen == [60] * 5
 
 
 def test_warnmail_wenn_ebay_freigabe_widerrufen(projekt, server, monkeypatch):

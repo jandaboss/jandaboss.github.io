@@ -7,11 +7,13 @@ import logging
 import os
 import secrets
 import sys
+import urllib.parse
 from datetime import datetime, timedelta
 
 from . import __version__, anschriften, ebay, formate
 from .ablauf import ausfuehren
 from .konfiguration import KonfigurationsFehler, laden
+from .netz import auf_internet_warten
 from .rechnungsbuch import Rechnungsbuch
 from .versand import SmtpVersand, VersandFehler, VorschauVersand, probenachricht, warnmeldung
 
@@ -69,6 +71,8 @@ def _parser() -> argparse.ArgumentParser:
                    help="nur mit --probelauf: auch Bestellungen vor abrechnen_ab zeigen (zum Ausprobieren)")
     a.add_argument("--bestellung", action="append", default=[], metavar="NUMMER",
                    help="nur diese Bestellung abrechnen, auch wenn sie vor abrechnen_ab liegt (mehrfach möglich)")
+    a.add_argument("--auf-internet-warten", type=int, default=0, metavar="MINUTEN", dest="auf_internet_warten",
+                   help="ohne Internetverbindung bis zu so viele Minuten warten statt abzubrechen (täglicher Lauf)")
     a.add_argument("--vorschau-an", metavar="ADRESSE", dest="vorschau_an",
                    help="Probelauf, der die E-Mails samt PDF an diese (eigene) Adresse schickt statt an die Käufer")
 
@@ -148,6 +152,13 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _ausfuehren(args, konfig) -> int:
+    if args.auf_internet_warten > 0:  # zuerst: nach langem Warten kann schon der nächste Tag sein
+        if konfig.quelle.typ == "ebay":
+            ziel = (urllib.parse.urlsplit(ebay.SERVER[konfig.quelle.ebay.umgebung][0]).hostname, 443)
+        else:
+            ziel = (konfig.email.smtp_server, konfig.email.smtp_port)
+        if ziel[0]:
+            auf_internet_warten(*ziel, args.auf_internet_warten)
     heute = datetime.now(konfig.speicher.zeitzone).date()
     try:
         stichtag = formate.datum_lesen(args.datum, heute)
