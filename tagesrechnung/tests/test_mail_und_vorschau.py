@@ -72,6 +72,7 @@ def test_gestaltete_mail_zeigt_die_gekauften_artikel(projekt, server, versand):
     assert re.search(r">2</td>.*?99,90 €", seite, re.S)
     assert "Versandkosten" in seite and "4,90 €" in seite and "104,80 €" in seite
     assert "bereits bezahlt" in seite and "eBay-Bestellung" in seite
+    assert ">Ihre Rechnung</h1>" in seite
     assert "Bestellt am" in seite  # Versandtag nicht bekannt
     assert not re.search(r"<a\b|<img|https?://", seite)  # eBay blockiert Links teilweise
     # Textfassung und PDF sind weiterhin dabei

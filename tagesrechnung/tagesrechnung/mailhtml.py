@@ -70,7 +70,7 @@ def rechnungsmail(konfig: Konfiguration, r: GespeicherteRechnung) -> str:
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff">
 <tr><td class="innen" bgcolor="{DUNKEL}" style="padding:26px 24px 24px;background:{DUNKEL};{SCHRIFT};font-size:25px;line-height:32px;font-weight:bold;color:#ffffff">{escape(konfig.firma.name)}</td></tr>
 <tr><td class="innen" align="left" style="padding:34px 24px 36px;{TEXT}">
-<h1 class="titel" style="margin:0 0 26px;{SCHRIFT};font-size:27px;line-height:34px;font-weight:bold;color:{DUNKEL}">Ihre Rechnung liegt bei</h1>
+<h1 class="titel" style="margin:0 0 26px;{SCHRIFT};font-size:27px;line-height:34px;font-weight:bold;color:{DUNKEL}">Ihre Rechnung</h1>
 <p style="margin:0 0 12px">{escape(anrede)}</p>
 <p style="margin:0 0 26px">{escape(einleitung)}</p>
 {_angaben(angaben)}
