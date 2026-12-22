@@ -1,7 +1,9 @@
 """Gestaltete Fassung der Rechnungsmail (HTML).
 
 E-Mail-Programme verstehen nur einfaches HTML: Aufbau mit Tabellen, Farben und Abstände direkt am
-Element. Bewusst ohne Links und Bilder – eBay leitet die Mail an den Käufer weiter und blockiert Links
+Element. Die Angaben am Element beschreiben das Handy-Layout; der Stilblock im Kopf vergrößert nur für breite
+Bildschirme. Manche Dienste entfernen ihn beim Versand – dann bleibt das Handy-Layout übrig, das überall passt.
+Bewusst ohne Links und Bilder – eBay leitet die Mail an den Käufer weiter und blockiert Links
 teilweise, Bilder zeigen viele Programme erst nach einem Klick an. Die Textfassung geht immer mit.
 """
 
@@ -55,22 +57,22 @@ def rechnungsmail(konfig: Konfiguration, r: GespeicherteRechnung) -> str:
 <meta name="color-scheme" content="light">
 <title>Rechnung {escape(r.nummer)}</title>
 <style>
-@media (max-width: 620px) {{
-  .rand {{ padding: 0 !important; }}
-  .innen {{ padding-left: 24px !important; padding-right: 24px !important; }}
-  .titel {{ font-size: 27px !important; line-height: 34px !important; }}
+@media (min-width: 621px) {{
+  .rand {{ padding: 40px 16px !important; }}
+  .innen {{ padding-left: 44px !important; padding-right: 44px !important; }}
+  .titel {{ font-size: 34px !important; line-height: 40px !important; }}
 }}
 </style>
 </head>
 <body style="margin:0;padding:0;background:#e6e9ec">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#e6e9ec"><tr>
-<td class="rand" align="center" style="padding:40px 16px">
+<td class="rand" align="center" style="padding:0">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff">
-<tr><td class="innen" bgcolor="{DUNKEL}" style="padding:30px 44px 28px;background:{DUNKEL};{SCHRIFT};font-size:28px;line-height:34px;font-weight:bold;color:#ffffff">{escape(konfig.firma.name)}</td></tr>
-<tr><td class="innen" align="left" style="padding:44px 44px 40px;{TEXT}">
-<h1 class="titel" style="margin:0 0 28px;{SCHRIFT};font-size:34px;line-height:40px;font-weight:bold;color:{DUNKEL}">Ihre Rechnung liegt bei</h1>
+<tr><td class="innen" bgcolor="{DUNKEL}" style="padding:26px 24px 24px;background:{DUNKEL};{SCHRIFT};font-size:25px;line-height:32px;font-weight:bold;color:#ffffff">{escape(konfig.firma.name)}</td></tr>
+<tr><td class="innen" align="left" style="padding:34px 24px 36px;{TEXT}">
+<h1 class="titel" style="margin:0 0 26px;{SCHRIFT};font-size:27px;line-height:34px;font-weight:bold;color:{DUNKEL}">Ihre Rechnung liegt bei</h1>
 <p style="margin:0 0 12px">{escape(anrede)}</p>
-<p style="margin:0 0 28px">{escape(einleitung)}</p>
+<p style="margin:0 0 26px">{escape(einleitung)}</p>
 {_angaben(angaben)}
 {_artikel(r, symbol, ist_bezahlt(konfig))}
 {_anhang(pdf_name(r.nummer))}
@@ -91,7 +93,7 @@ def _angaben(zeilen: list[tuple[str, str]]) -> str:
         f'<td align="right" valign="top" style="{linie}">{escape(wert)}</td></tr>'
         for name, wert in zeilen
     )
-    return f'<div style="border-top:2px solid {DUNKEL};margin:0 0 28px">{_TABELLE}\n{inhalt}\n</table></div>'
+    return f'<div style="border-top:2px solid {DUNKEL};margin:0 0 26px">{_TABELLE}\n{inhalt}\n</table></div>'
 
 
 def _menge(menge: Decimal, einheit: str) -> str:
@@ -123,16 +125,16 @@ def _artikel(r: GespeicherteRechnung, symbol: str, bezahlt: bool) -> str:
     bezahlt_text = f'<br><span style="color:{GRAU}">bereits bezahlt</span>' if bezahlt else ""
     summe = (
         f'<tr><td align="left" valign="top" style="padding:14px 0 0;{TEXT}"><strong>Gesamt</strong>{bezahlt_text}</td>'
-        f'<td align="right" valign="top" colspan="2" style="padding:10px 0 0;{SCHRIFT};font-size:28px;line-height:34px;'
+        f'<td align="right" valign="top" colspan="2" style="padding:10px 0 0;{SCHRIFT};font-size:26px;line-height:32px;'
         f'font-weight:bold;color:{DUNKEL};white-space:nowrap">{escape(formate.betrag(r.brutto, symbol))}</td></tr>'
     )
     tabelle = _TABELLE.replace(' role="presentation"', "")  # echte Datentabelle, für Vorleseprogramme
-    return f'<div style="margin:0 0 28px">{tabelle}\n{kopfzeile}{chr(10).join(zeilen)}\n{summe}\n</table></div>'
+    return f'<div style="margin:0 0 26px">{tabelle}\n{kopfzeile}{chr(10).join(zeilen)}\n{summe}\n</table></div>'
 
 
 def _anhang(name: str) -> str:
     return (
-        f'<div style="margin:0 0 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+        f'<div style="margin:0 0 26px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
         f'bgcolor="#fff0dc" style="background:#fff0dc"><tr><td width="45" valign="middle" style="padding:14px 0 14px 16px">'
         f'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="{DUNKEL}" style="padding:9px 10px;'
         f'background:{DUNKEL};{SCHRIFT};font-size:13px;line-height:18px;font-weight:bold;color:#ffffff">PDF</td></tr></table></td>'

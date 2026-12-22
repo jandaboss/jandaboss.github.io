@@ -80,6 +80,15 @@ def test_gestaltete_mail_zeigt_die_gekauften_artikel(projekt, server, versand):
     assert pdf.get_content_type() == "application/pdf" and pdf.get_filename() in seite
 
 
+def test_passt_aufs_handy_auch_ohne_stilblock(projekt, versand):
+    """Mail-Dienste entfernen <style> teilweise – die Ränder am Element müssen für das Handy reichen."""
+    konfig = projekt.bestellungen(zeile(1, "22.11.2026")).einstellung("email", "html = true").konfig()
+    ausfuehren(konfig, TAG, versand=versand, jetzt=ABEND)
+    seite = re.sub(r"<style>.*?</style>", "", html(versand.nachrichten[0]), flags=re.S)
+    raender = [int(r) for r in re.findall(r'class="(?:rand|innen)"[^>]*?padding:\d+(?:px)? ?(\d*)', seite) if r]
+    assert raender == [24, 24]
+
+
 def test_ohne_schalter_bleibt_es_bei_text(projekt, versand):
     konfig = projekt.bestellungen(zeile(1, "22.11.2026")).konfig()
     ausfuehren(konfig, TAG, versand=versand, jetzt=ABEND)
