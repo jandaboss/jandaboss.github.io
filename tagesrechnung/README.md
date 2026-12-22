@@ -62,11 +62,14 @@ Im Ordner `probelauf/` liegen danach die Rechnungen als PDF und die E-Mails als 
    ./tagesrechnung.sh ausfuehren --probelauf --nachholen 14 --ohne-abrechnen-ab
    open probelauf
    ```
-6. **Täglichen Lauf einschalten** (23:55 Uhr; schläft der Mac, läuft er beim Aufwachen):
+6. **Täglichen Lauf einschalten** (17:00 Uhr; schläft der Mac, läuft er beim Aufwachen):
    ```bash
    bash deploy/macos/zeitplan.sh an        # aus: … aus · Stand: … status
    ```
-   Das Protokoll steht in `tagesrechnung.log`.
+   Andere Uhrzeit: `TAGESRECHNUNG_STUNDE=23 TAGESRECHNUNG_MINUTE=55 bash deploy/macos/zeitplan.sh an`.
+   Der Lauf holt alle noch nicht abgerechneten Bestellungen der letzten 13 Tage nach
+   (`TAGESRECHNUNG_NACHHOLEN`; eBay liefert die Käufer-E-Mail nur etwa 14 Tage lang). Das Protokoll steht in
+   `tagesrechnung.log`, bei Problemen erscheint eine macOS-Mitteilung.
 
 **Gmail als Absender:** Gmail verlangt ein *App-Passwort* statt Ihres normalen Passworts. Dafür muss im
 Google-Konto die Bestätigung in zwei Schritten aktiv sein. Dann unter *Google-Konto → Sicherheit →
@@ -167,15 +170,23 @@ tagesrechnung ausfuehren --nachholen 13 --probelauf
 | storniert, Storno beantragt oder voll erstattet | keine Rechnung                                                |
 | teilweise erstattet                          | wird gemeldet – bitte von Hand abrechnen                         |
 | Summe passt nicht zum eBay-Gesamtbetrag      | wird gemeldet statt mit falschem Betrag abgerechnet              |
+| noch nicht versendet (nur mit `erst_nach_versand = true`) | wartet; wird abgerechnet, sobald bei eBay „versendet“ eingetragen ist |
+
+Mit `erst_nach_versand = true` im Abschnitt `[ebay]` ist das **Liefer-/Leistungsdatum der Versandtag**,
+also der Tag, an dem die Bestellung bei eBay als versendet eingetragen wurde (bei mehreren Sendungen
+der letzte). Ohne diesen Schalter gilt das Bestelldatum. Fehler in den Bestelldaten (z. B. ein
+Käuferhinweis zur Rechnungsanschrift) werden schon vor dem Versand gemeldet, damit Zeit zum Klären bleibt.
 
 * **E-Mail-Adresse:** eBay gibt statt der echten Adresse eine verschlüsselte Adresse
   (`…@members.ebay.com`) heraus und leitet die Mail samt PDF an den Käufer weiter. eBay liefert diese
   Adresse nur etwa 14 Tage nach dem Kauf, für den täglichen Lauf reicht das. Kann eBay eine Mail nicht
   zustellen, schickt eBay eine Nachricht an die Absenderadresse. Behalten Sie deshalb `bcc` auf Ihre
   eigene Adresse und schauen Sie in den ersten Tagen in Ihr Postfach.
-* **Versandkosten, Rabatte, Versandrabatte und Preisanpassungen** werden als eigene Positionen
-  aufgeführt. Bei gemischten Steuersätzen (`[ebay.ust_saetze]`) werden die Versandkosten anteilig
-  aufgeteilt.
+* **Versandkosten, Rabatte und Preisanpassungen** werden als eigene Positionen aufgeführt. Einen
+  Versandrabatt (z. B. bei Kombiversand, wenn eBay die Versandkosten je Stück meldet) verrechnet das
+  Programm direkt mit den Versandkosten: Auf der Rechnung steht nur, was der Käufer für den Versand
+  tatsächlich zahlt. Bei gemischten Steuersätzen (`[ebay.ust_saetze]`) werden die Versandkosten
+  anteilig aufgeteilt.
 * **Zahlungshinweis:** Die eBay-Vorlage schreibt „Die Zahlung wird über eBay abgewickelt“ statt „bereits
   bezahlt“, weil Käufer mit Klarna-Rechnung oder Ratenkauf den Betrag zu diesem Zeitpunkt noch Klarna schulden.
 * **Rechnungsanschrift** ist die beim eBay-Konto des Käufers hinterlegte Adresse, ersatzweise die
@@ -252,8 +263,8 @@ unverändert. Die Nummern im Probelauf sind die, die der echte Lauf vergeben wü
 
 ### 5. Jeden Abend automatisch
 
-Empfohlen: **täglich um 23:55 Uhr** mit `--nachholen 13`. Bestellungen, die nach dem Lauf noch
-eingehen (23:55–23:59 Uhr), die erst später bezahlt werden, und Tage, an denen der Rechner aus war, werden
+Empfohlen: **einmal täglich** (Mac-Vorgabe 17:00 Uhr, Linux/Windows-Vorlagen 23:55 Uhr) mit `--nachholen 13`.
+Bestellungen, die nach dem Lauf noch eingehen, die erst später bezahlt oder versendet werden, und Tage, an denen der Rechner aus war, werden
 beim nächsten Lauf automatisch mit abgerechnet. Bereits abgerechnete Bestellungen werden dabei
 übersprungen.
 

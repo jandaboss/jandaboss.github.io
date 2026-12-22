@@ -24,7 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from datetime import time as uhrzeit
 from decimal import Decimal, InvalidOperation
@@ -245,6 +245,19 @@ class EbayKonto:
             if not seite or len(alle) >= int(daten.get("total", 0)):
                 return alle
 
+    def versandzeit(self, bestellnummer: str, zeitzone: ZoneInfo) -> datetime | None:
+        """Wann die Bestellung bei eBay als versendet eingetragen wurde (Ortszeit); bei mehreren
+        Sendungen die letzte. None, wenn eBay keinen Versand kennt."""
+        pfad = urllib.parse.quote(bestellnummer, safe="")
+        daten = self._abrufen(f"{self._api}/sell/fulfillment/v1/order/{pfad}/shipping_fulfillment")
+        zeiten = []
+        for sendung in daten.get("fulfillments") or []:
+            try:
+                zeiten.append(zeitpunkt_lesen((sendung or {}).get("shippedDate"), zeitzone))
+            except ValueError:
+                continue
+        return max(zeiten) if zeiten else None
+
     def _abrufen(self, url: str) -> dict:
         for versuch in (1, 2):
             schluessel = self.zugangsschluessel(erneuern=versuch == 2)
@@ -296,6 +309,7 @@ class EbayBestellung:
     grund: str = ""  # warum (noch) nicht abrechenbar
     fehler: bool = False  # True: muss von Hand geklärt werden
     hinweis: str = ""  # Nachricht des Käufers beim Kauf
+    versandzeit: datetime | None = None  # wann bei eBay als versendet eingetragen (nur bei erst_nach_versand)
 
     @property
     def abrechenbar(self) -> bool:
@@ -317,9 +331,15 @@ def _betrag(daten: dict | None, feld: str) -> Decimal | None:
 def auswerten(
     bestellung: dict, einst: EbayEinstellungen, zeitzone: ZoneInfo, standard_ust_satz: Decimal,
     freigegeben: frozenset[str] | set[str] = frozenset(),
+    versandzeit: datetime | None = None,
 ) -> EbayBestellung:
     """``freigegeben``: Bestellnummern, für die eine Rechnungsanschrift eingetragen oder die
-    ausdrücklich freigegeben wurden – Käuferhinweise halten sie nicht mehr an."""
+    ausdrücklich freigegeben wurden – Käuferhinweise halten sie nicht mehr an.
+
+    ``versandzeit``: wann die Bestellung bei eBay als versendet eingetragen wurde (Ortszeit). Nur bei
+    ``erst_nach_versand`` von Bedeutung: dann wird erst nach dem Versand abgerechnet, mit dem Versandtag
+    als Liefer-/Leistungsdatum. Fehler in den Bestelldaten werden trotzdem schon vorher gemeldet,
+    damit Zeit bleibt, sie zu klären."""
     nummer = str(bestellung.get("orderId") or "?")
     kaeufer_daten = bestellung.get("buyer") or {}
     registriert = kaeufer_daten.get("buyerRegistrationAddress") or {}
@@ -370,6 +390,21 @@ def auswerten(
         ergebnis.positionen = _positionen(bestellung, nummer, ergebnis.zeit, kunde, einst, standard_ust_satz)
     except ValueError as e:
         ergebnis.grund, ergebnis.fehler = str(e), True
+        return ergebnis
+
+    if einst.erst_nach_versand:
+        versandstatus = str(bestellung.get("orderFulfillmentStatus") or "")
+        if versandstatus != "FULFILLED":
+            ergebnis.positionen = []
+            ergebnis.grund = ("teilweise versendet – wird nach dem Versand abgerechnet" if versandstatus == "IN_PROGRESS"
+                              else "noch nicht versendet – wird nach dem Versand abgerechnet")
+            return ergebnis
+        if versandzeit is None:
+            log.warning("eBay-Bestellung %s ist versendet, aber eBay nennt keinen Versandtag – "
+                        "Liefer-/Leistungsdatum ist das Bestelldatum", nummer)
+        else:
+            ergebnis.versandzeit = versandzeit
+            ergebnis.positionen = [replace(p, lieferdatum=versandzeit.date()) for p in ergebnis.positionen]
     return ergebnis
 
 
@@ -463,6 +498,13 @@ def _positionen(
     versand = _betrag(summen, "deliveryCost")
     if versand is None:
         versand = versand_aus_positionen
+    # Kombiversand: eBay meldet die Versandkosten je Stück und zieht die Ersparnis als deliveryDiscount
+    # wieder ab. Auf die Rechnung gehört nur, was der Käufer für den Versand tatsächlich zahlt.
+    versandrabatt = _betrag(summen, "deliveryDiscount")
+    if versandrabatt:
+        versand -= abs(versandrabatt)
+        if versand < 0:
+            raise ValueError("Versandrabatt ist höher als die Versandkosten – bitte von Hand abrechnen")
     positionen += [position(text, Decimal(1), anteil, satz)
                    for text, anteil, satz in _anteilig(einst.versandkosten_text, versand, wert_je_satz)]
 
@@ -497,16 +539,14 @@ def _anteilig(text: str, betrag: Decimal, wert_je_satz: dict[Decimal, Decimal]):
 
 
 def _rest_erklaeren(rest, summen, rabatte_schon_erfasst, wert_je_satz, einst, position, gesamt) -> list[Position]:
-    """Erklärt eine Differenz zum eBay-Gesamtbetrag mit Rabatt, Versandrabatt oder Preisanpassung.
-    Lässt sie sich nicht erklären, wird die Bestellung nicht automatisch abgerechnet."""
+    """Erklärt eine Differenz zum eBay-Gesamtbetrag mit Rabatt oder Preisanpassung (ein Versandrabatt
+    ist schon mit den Versandkosten verrechnet). Lässt sie sich nicht erklären, wird die Bestellung
+    nicht automatisch abgerechnet."""
     einziger_satz = next(iter(wert_je_satz)) if len(wert_je_satz) == 1 else None
     kandidaten = []
     rabatt = _betrag(summen, "priceDiscount")
     if rabatt and not rabatte_schon_erfasst:
         kandidaten.append(("Rabatt", -abs(rabatt)))
-    versandrabatt = _betrag(summen, "deliveryDiscount")
-    if versandrabatt:
-        kandidaten.append(("Versandrabatt", -abs(versandrabatt)))
     anpassung = _betrag(summen, "adjustment")
     if anpassung:
         kandidaten.append(("Preisanpassung", anpassung))
@@ -546,7 +586,13 @@ def abrufen(
         return []
     bestellungen = konto.bestellungen(*zeitraum)
     _freigabe_pruefen(konto)
-    return [auswerten(b, einst, zeitzone, standard_ust_satz, freigegeben) for b in bestellungen]
+    ergebnisse = []
+    for b in bestellungen:
+        versandzeit = None
+        if einst.erst_nach_versand and b.get("orderFulfillmentStatus") == "FULFILLED" and b.get("orderId"):
+            versandzeit = konto.versandzeit(str(b["orderId"]), zeitzone)
+        ergebnisse.append(auswerten(b, einst, zeitzone, standard_ust_satz, freigegeben, versandzeit))
+    return ergebnisse
 
 
 def _freigabe_pruefen(konto: EbayKonto) -> None:
