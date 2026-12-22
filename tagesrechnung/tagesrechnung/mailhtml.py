@@ -36,10 +36,8 @@ def rechnungsmail(konfig: Konfiguration, r: GespeicherteRechnung) -> str:
     symbol = konfig.rechnung.waehrungssymbol
     ebay = konfig.quelle.typ == "ebay"
     anrede = f"Guten Tag {r.kunde_name}," if r.kunde_name else "Guten Tag,"
-    einleitung = "vielen Dank für Ihren Einkauf!"
-    if r.versendet:
-        einleitung += " Ihre Bestellung ist unterwegs."
-    einleitung += " Die Rechnung dazu finden Sie als PDF im Anhang."
+    # Bewusst nichts zum Versand: Manche Käufer haben das Paket schon, wenn die Rechnung kommt
+    einleitung = "vielen Dank für Ihren Einkauf! Die Rechnung zu Ihrer Bestellung finden Sie als PDF im Anhang."
 
     bestellung = ("eBay-" if ebay else "") + ("Bestellungen" if len(r.bestellnummern) > 1 else "Bestellung")
     angaben = [

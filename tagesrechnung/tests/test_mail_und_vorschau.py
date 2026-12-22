@@ -72,7 +72,7 @@ def test_gestaltete_mail_zeigt_die_gekauften_artikel(projekt, server, versand):
     assert re.search(r">2</td>.*?99,90 €", seite, re.S)
     assert "Versandkosten" in seite and "4,90 €" in seite and "104,80 €" in seite
     assert "bereits bezahlt" in seite and "eBay-Bestellung" in seite
-    assert "Bestellt am" in seite and "unterwegs" not in seite  # Versand nicht bekannt
+    assert "Bestellt am" in seite  # Versandtag nicht bekannt
     assert not re.search(r"<a\b|<img|https?://", seite)  # eBay blockiert Links teilweise
     # Textfassung und PDF sind weiterhin dabei
     assert "Guten Tag Erika Musterfrau" in nachricht.get_body(("plain",)).get_content()
@@ -95,7 +95,7 @@ def test_nettopreise_und_keine_behauptung_ueber_zahlung(projekt, versand):
     assert "bereits bezahlt" not in seite
 
 
-def test_versendete_ware(projekt, versand):
+def test_versandtag_ohne_aussage_ob_das_paket_schon_da_ist(projekt, versand):
     from dataclasses import replace
 
     from tagesrechnung.mailhtml import rechnungsmail
@@ -104,7 +104,7 @@ def test_versendete_ware(projekt, versand):
     ausfuehren(konfig, TAG, versand=versand, jetzt=ABEND)
     (r,) = rechnungen(konfig)
     seite = rechnungsmail(konfig, replace(r, versendet=True))
-    assert "Versendet am" in seite and "Ihre Bestellung ist unterwegs." in seite
+    assert "Versendet am" in seite and "unterwegs" not in seite
 
 
 def test_rechnungsbuch_aus_aelterer_version(projekt, versand):
