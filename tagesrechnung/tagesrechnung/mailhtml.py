@@ -22,6 +22,9 @@ LINIE = "#d5dade"
 SCHRIFT = "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif"
 TEXT = f"{SCHRIFT};font-size:16px;line-height:26px;color:{DUNKEL}"
 
+# So viele Tage nach dem Versand heißt es noch „Ihre Bestellung ist unterwegs“
+UNTERWEGS_TAGE = 2
+
 _TABELLE = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">'
 
 
@@ -38,8 +41,11 @@ def rechnungsmail(konfig: Konfiguration, r: GespeicherteRechnung) -> str:
     symbol = konfig.rechnung.waehrungssymbol
     ebay = konfig.quelle.typ == "ebay"
     anrede = f"Guten Tag {r.kunde_name}," if r.kunde_name else "Guten Tag,"
-    # Bewusst nichts zum Versand: Manche Käufer haben das Paket schon, wenn die Rechnung kommt
-    einleitung = "vielen Dank für Ihren Einkauf! Die Rechnung zu Ihrer Bestellung finden Sie als PDF im Anhang."
+    if r.versendet and (r.rechnungsdatum - r.leistungsdatum).days <= UNTERWEGS_TAGE:
+        einleitung = ("vielen Dank für Ihren Einkauf! Ihre Bestellung ist unterwegs. "
+                      "Die Rechnung dazu finden Sie als PDF im Anhang.")
+    else:  # Rechnung kommt später als üblich – das Paket kann schon da sein
+        einleitung = "vielen Dank für Ihren Einkauf! Die Rechnung zu Ihrer Bestellung finden Sie als PDF im Anhang."
 
     bestellung = ("eBay-" if ebay else "") + ("Bestellungen" if len(r.bestellnummern) > 1 else "Bestellung")
     angaben = [

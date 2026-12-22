@@ -105,16 +105,19 @@ def test_nettopreise_und_keine_behauptung_ueber_zahlung(projekt, versand):
     assert "bereits bezahlt" not in seite
 
 
-def test_versandtag_ohne_aussage_ob_das_paket_schon_da_ist(projekt, versand):
+def test_unterwegs_nur_kurz_nach_dem_versand(projekt, versand):
     from dataclasses import replace
+    from datetime import timedelta
 
     from tagesrechnung.mailhtml import rechnungsmail
 
     konfig = projekt.bestellungen(zeile(1, "22.11.2026")).konfig()
     ausfuehren(konfig, TAG, versand=versand, jetzt=ABEND)
     (r,) = rechnungen(konfig)
-    seite = rechnungsmail(konfig, replace(r, versendet=True))
-    assert "Versendet am" in seite and "unterwegs" not in seite
+    for tage, unterwegs in [(0, True), (2, True), (3, False), (9, False)]:
+        seite = rechnungsmail(konfig, replace(r, versendet=True, leistungsdatum=r.rechnungsdatum - timedelta(days=tage)))
+        assert "Versendet am" in seite and ("Ihre Bestellung ist unterwegs." in seite) is unterwegs, tage
+    assert "unterwegs" not in rechnungsmail(konfig, r)  # Versand nicht bekannt
 
 
 def test_rechnungsbuch_aus_aelterer_version(projekt, versand):
