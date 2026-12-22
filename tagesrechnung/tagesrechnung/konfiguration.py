@@ -165,6 +165,7 @@ class EmailEinstellungen:
     fehler_an: list[str] = field(default_factory=list)  # bekommt eine E-Mail, wenn ein Lauf Probleme hat
     betreff: str = STANDARD_BETREFF
     text: str = STANDARD_MAILTEXT
+    html: bool = False  # zusätzlich eine gestaltete Fassung mitschicken (mailhtml.py)
     zeitlimit_sekunden: int = 30
 
 
@@ -467,6 +468,7 @@ def _email(l: _Leser) -> EmailEinstellungen:
         fehler_an=fehler_an,
         betreff=l.vorlage("betreff", STANDARD_BETREFF),
         text=l.vorlage("text", STANDARD_MAILTEXT),
+        html=l.schalter("html", False),
         zeitlimit_sekunden=l.ganzzahl("zeitlimit_sekunden", 30),
     )
 

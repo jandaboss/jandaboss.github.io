@@ -8,6 +8,7 @@ Das Rechnungsbuch sorgt dafür, dass
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
@@ -15,7 +16,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from .modelle import GespeicherteRechnung, Rechnung
+from .modelle import GespeicherteRechnung, Rechnung, Rechnungszeile
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS rechnungen (
@@ -34,7 +35,8 @@ CREATE TABLE IF NOT EXISTS rechnungen (
     versuche        INTEGER NOT NULL DEFAULT 0,
     letzter_fehler  TEXT NOT NULL DEFAULT '',
     erstellt_am     TEXT NOT NULL,
-    versendet_am    TEXT NOT NULL DEFAULT ''
+    versendet_am    TEXT NOT NULL DEFAULT '',
+    details         TEXT NOT NULL DEFAULT ''  -- JSON: Artikel und Versandangabe für die E-Mail
 );
 CREATE TABLE IF NOT EXISTS abgerechnete_bestellungen (
     bestellnummer   TEXT PRIMARY KEY,
@@ -52,6 +54,9 @@ class Rechnungsbuch:
         self._db = verbindung
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.executescript(_SCHEMA)
+        # Rechnungsbücher aus älteren Programmversionen ergänzen
+        if "details" not in {z[1] for z in self._db.execute("PRAGMA table_info(rechnungen)")}:
+            self._db.execute("ALTER TABLE rechnungen ADD COLUMN details TEXT NOT NULL DEFAULT ''")
 
     @classmethod
     def oeffnen(cls, pfad: Path, nur_kopie: bool = False) -> "Rechnungsbuch":
@@ -121,7 +126,7 @@ class Rechnungsbuch:
             "brutto, pdf_datei, status, versuche, letzter_fehler, versendet_am, "
             "(SELECT group_concat(bestellnummer, char(31)) FROM "
             "  (SELECT bestellnummer FROM abgerechnete_bestellungen a WHERE a.rechnungsnummer = r.nummer "
-            "   ORDER BY a.rowid)) "
+            "   ORDER BY a.rowid)), details "
             f"FROM rechnungen r {bedingung} ORDER BY erstellt_am, nummer",
             parameter,
         ).fetchall()
@@ -142,6 +147,7 @@ class Rechnungsbuch:
                 letzter_fehler=z[12],
                 versendet_am=z[13],
                 bestellnummern=tuple(z[14].split("\x1f")) if z[14] else (),
+                **_details_lesen(z[15]),
             )
             for z in zeilen
         ]
@@ -181,8 +187,8 @@ class Rechnungsbuch:
         s = rechnung.summen
         self._db.execute(
             "INSERT INTO rechnungen (nummer, rechnungsdatum, leistungsdatum, faellig, kunden_schluessel, "
-            "kunde_name, kunde_email, netto, steuer, brutto, pdf_datei, status, erstellt_am) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'erstellt', ?)",
+            "kunde_name, kunde_email, netto, steuer, brutto, pdf_datei, status, erstellt_am, details) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'erstellt', ?, ?)",
             (
                 rechnung.nummer,
                 rechnung.rechnungsdatum.isoformat(),
@@ -196,6 +202,7 @@ class Rechnungsbuch:
                 str(s.brutto),
                 pdf_datei,
                 erstellt_am.isoformat(timespec="seconds"),
+                _details_schreiben(rechnung),
             ),
         )
         self._db.executemany(
@@ -217,3 +224,29 @@ class Rechnungsbuch:
             "UPDATE rechnungen SET versuche = versuche + 1, letzter_fehler = ? WHERE nummer = ?",
             (fehler[:500], nummer),
         )
+
+
+def _details_schreiben(rechnung: Rechnung) -> str:
+    return json.dumps(
+        {
+            "versendet": all(b.lieferdatum for b in rechnung.bestellungen),
+            "positionen": [
+                {"artikel": p.artikel, "menge": str(p.menge), "einheit": p.einheit, "gesamt": str(p.gesamt)}
+                for b in rechnung.bestellungen for p in b.positionen
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _details_lesen(text: str) -> dict:
+    if not text:
+        return {}
+    daten = json.loads(text)
+    return {
+        "versendet": bool(daten.get("versendet")),
+        "positionen": tuple(
+            Rechnungszeile(p["artikel"], Decimal(p["menge"]), p["einheit"], Decimal(p["gesamt"]))
+            for p in daten.get("positionen", [])
+        ),
+    }

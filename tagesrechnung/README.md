@@ -187,8 +187,8 @@ Käuferhinweis zur Rechnungsanschrift) werden schon vor dem Versand gemeldet, da
   Programm direkt mit den Versandkosten: Auf der Rechnung steht nur, was der Käufer für den Versand
   tatsächlich zahlt. Bei gemischten Steuersätzen (`[ebay.ust_saetze]`) werden die Versandkosten
   anteilig aufgeteilt.
-* **Zahlungshinweis:** Die eBay-Vorlage schreibt „Die Zahlung wird über eBay abgewickelt“ statt „bereits
-  bezahlt“, weil Käufer mit Klarna-Rechnung oder Ratenkauf den Betrag zu diesem Zeitpunkt noch Klarna schulden.
+* **Zahlungshinweis:** Abgerechnet werden nur bezahlte Bestellungen, deshalb steht auf der Rechnung und in der
+  gestalteten E-Mail „bereits bezahlt“.
 * **Rechnungsanschrift** ist die beim eBay-Konto des Käufers hinterlegte Adresse, ersatzweise die
   Lieferanschrift. Wünscht der Käufer eine andere Anschrift, siehe unten.
 * **Rücksendungen nach dem Rechnungsversand** erzeugen keine automatische Gutschrift. Diese bitte von Hand
@@ -315,6 +315,24 @@ Befehl. Die bestehende Rechnung muss dann von Hand korrigiert werden.
 Angehaltene Bestellungen holt der tägliche Lauf mit `--nachholen 13` noch bis zu 13 Tage lang nach. Danach
 bitte mit `--datum` gezielt abrechnen.
 
+## Einzelne Bestellung abrechnen und Vorschau an sich selbst
+
+Ältere Bestellungen vor `abrechnen_ab` bekommen keine Rechnung. Fragt ein Käufer trotzdem danach, lässt sich
+genau diese eine abrechnen:
+
+```bash
+tagesrechnung ebay-pruefen --tage 30 --suche "osram sirius"                             # Bestellnummer finden
+tagesrechnung ausfuehren --bestellung 12-34567-89012 --vorschau-an ihre@adresse.de       # nur an Sie selbst
+tagesrechnung ausfuehren --bestellung 12-34567-89012                                     # an den Käufer
+```
+
+`--vorschau-an` schickt die fertige E-Mail samt PDF an Ihre eigene Adresse statt an den Käufer und schreibt
+nichts fest. Das geht auch ohne `--bestellung` für einen ganzen Lauf. `--bestellung` sucht 30 Tage zurück und
+rührt andere Bestellungen nicht an. Die Käufer-E-Mail liefert eBay allerdings nur etwa 14 Tage lang.
+
+**Gestaltete E-Mail:** Mit `html = true` im Abschnitt `[email]` bekommt der Käufer eine gestaltete E-Mail mit den
+gekauften Artikeln, Versand und Gesamtbetrag. Der eigene Text aus `text` geht als einfache Fassung mit.
+
 ## Rechnungsnummern
 
 Das Programm vergibt die Nummern lückenlos und fortlaufend, standardmäßig mit dem Jahr davor
@@ -388,4 +406,4 @@ pytest
 
 Aufbau: `quellen.py` (Bestelldaten lesen, `ebay.py` für eBay) → `berechnung.py` (Bestellungen gruppieren, Summen) →
 `pdf.py` (Rechnung) → `versand.py` (E-Mail) · `rechnungsbuch.py` (Nummernkreis, Status) ·
-`anschriften.py` (abweichende Rechnungsanschriften) · `ablauf.py` (Tageslauf) · `cli.py` (Kommandozeile).
+`mailhtml.py` (gestaltete E-Mail) · `anschriften.py` (abweichende Rechnungsanschriften) · `ablauf.py` (Tageslauf) · `cli.py` (Kommandozeile).

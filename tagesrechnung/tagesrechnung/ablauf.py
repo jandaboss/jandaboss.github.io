@@ -49,6 +49,7 @@ def ausfuehren(
     versand: Versand | None = None,
     jetzt: datetime | None = None,
     abrechnen_ab_beachten: bool = True,
+    nur_bestellungen: frozenset[str] = frozenset(),
 ) -> Bericht:
     """Erstellt und versendet die Rechnungen für alle Bestellungen vom ``stichtag``
     (und den ``nachholen_tage`` Tagen davor), die noch nicht abgerechnet sind.
@@ -56,11 +57,14 @@ def ausfuehren(
     Zuvor werden Rechnungen erneut zugestellt, deren Versand bei einem früheren Lauf scheiterte.
     Im ``probelauf`` bleibt das Rechnungsbuch unverändert; PDFs und E-Mails (.eml) landen im
     Probelauf-Ordner.
+
+    Mit ``nur_bestellungen`` werden ausschließlich diese Bestellungen abgerechnet – unabhängig von
+    ``abrechnen_ab`` und ohne andere liegengebliebene Rechnungen zuzustellen.
     """
     zeitzone = konfig.speicher.zeitzone
     jetzt = (jetzt or datetime.now(zeitzone)).astimezone(zeitzone)
     von = stichtag - timedelta(days=nachholen_tage)
-    if abrechnen_ab_beachten and konfig.rechnung.abrechnen_ab and von < konfig.rechnung.abrechnen_ab:
+    if abrechnen_ab_beachten and not nur_bestellungen and konfig.rechnung.abrechnen_ab and von < konfig.rechnung.abrechnen_ab:
         von = konfig.rechnung.abrechnen_ab
     pdf_ordner = konfig.speicher.probelauf if probelauf else konfig.speicher.archiv
     if versand is None:
@@ -71,7 +75,7 @@ def ausfuehren(
     try:
         with versand:
             # 1. Rechnungen, deren Versand früher fehlgeschlagen ist, erneut zustellen
-            for offen in buch.offene():
+            for offen in buch.offene() if not nur_bestellungen else ():
                 log.info("Erneuter Zustellversuch für %s an %s (bisher %d Versuch(e))",
                          offen.nummer, offen.kunde_email, offen.versuche)
                 _zustellen(buch, versand, konfig, offen, konfig.speicher.archiv / offen.pdf_datei, bericht, zeitzone)
@@ -95,6 +99,9 @@ def ausfuehren(
                 log.error("Bestellungen konnten nicht geladen werden: %s", fehler)
                 bericht.datenfehler.append(str(fehler))
                 return bericht
+            if nur_bestellungen:
+                geladen.positionen = [p for p in geladen.positionen if p.bestellnummer in nur_bestellungen]
+                geladen.fehler = [m for m in geladen.fehler if any(n in m for n in nur_bestellungen)]
             for meldung in geladen.fehler:
                 log.error("Fehlerhafte Bestelldaten: %s", meldung)
             bericht.datenfehler += geladen.fehler
@@ -111,6 +118,10 @@ def ausfuehren(
                     b.kunde = anschriften[b.nummer].anwenden(b.kunde, b.nummer)
                     log.info("Bestellung %s: abweichende Rechnungsanschrift %s", b.nummer,
                              anschriften[b.nummer].beschreibung())
+
+            for meldung in _nicht_abrechenbar(nur_bestellungen, bestellungen, buch, bericht.datenfehler):
+                log.error("%s", meldung)
+                bericht.datenfehler.append(meldung)
 
             schon = buch.abgerechnet(b.nummer for b in bestellungen)
             bericht.bereits_abgerechnet = len(schon)
@@ -140,6 +151,21 @@ def ausfuehren(
     finally:
         buch.schliessen()
     return bericht
+
+
+def _nicht_abrechenbar(nummern: frozenset[str], bestellungen: list[Bestellung], buch: Rechnungsbuch,
+                       schon_gemeldet: list[str]) -> list[str]:
+    """Warum ausdrücklich angeforderte Bestellungen keine Rechnung bekommen."""
+    gefunden = {b.nummer for b in bestellungen}
+    abgerechnet = buch.abgerechnet(nummern)
+    meldungen = []
+    for n in sorted(nummern):
+        if n in abgerechnet:
+            meldungen.append(f"Bestellung {n} steht schon auf Rechnung {abgerechnet[n]}")
+        elif n not in gefunden and not any(n in m for m in schon_gemeldet):
+            meldungen.append(f"Bestellung {n} ist nicht abrechenbar: nicht gefunden, noch nicht bezahlt oder noch "
+                             "nicht versendet (Näheres: ebay-pruefen --tage 30)")
+    return meldungen
 
 
 def _leistungsdatum(gruppe: list[Bestellung]) -> date:
@@ -218,7 +244,9 @@ def _zustellen(
         return
     buch.als_versendet_markieren(rechnung.nummer, datetime.now(zeitzone))
     bericht.versendet.append(rechnung.nummer)
-    if versand.probelauf:
+    if getattr(versand, "vorschau_an", ""):
+        log.info("Vorschau: E-Mail für %s an %s geschickt, NICHT an den Käufer", rechnung.nummer, versand.vorschau_an)
+    elif versand.probelauf:
         log.info("Probelauf: E-Mail für %s an %s als .eml gespeichert", rechnung.nummer, rechnung.kunde_email)
     else:
         log.info("Rechnung %s an %s versendet", rechnung.nummer, rechnung.kunde_email)

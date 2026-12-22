@@ -310,6 +310,12 @@ class EbayBestellung:
     fehler: bool = False  # True: muss von Hand geklärt werden
     hinweis: str = ""  # Nachricht des Käufers beim Kauf
     versandzeit: datetime | None = None  # wann bei eBay als versendet eingetragen (nur bei erst_nach_versand)
+    artikel: list[str] = field(default_factory=list)  # „2 × Titel“, zum Anzeigen und Suchen
+
+    def passt_zu(self, suche: str) -> bool:
+        """Kommen alle Suchwörter in Artikel, Käufer, Bestellnummer oder Käuferhinweis vor?"""
+        text = " ".join([self.nummer, self.kaeufer, self.hinweis, *self.artikel]).casefold()
+        return all(wort in text for wort in suche.casefold().split())
 
     @property
     def abrechenbar(self) -> bool:
@@ -355,6 +361,7 @@ def auswerten(
         zahlstatus=zahlstatus,
         hat_email=bool(registriert.get("email") or lieferung.get("email")),
         hinweis=str(bestellung.get("buyerCheckoutNotes") or "").strip(),
+        artikel=[f"{a.get('quantity') or '?'} × {a.get('title') or 'Artikel'}" for a in bestellung.get("lineItems") or []],
     )
     try:
         ergebnis.zeit = zeitpunkt_lesen(bestellung.get("creationDate"), zeitzone)

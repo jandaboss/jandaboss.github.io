@@ -13,7 +13,7 @@ from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from pathlib import Path
 
-from . import formate
+from . import formate, mailhtml
 from .konfiguration import EmailEinstellungen, Konfiguration
 from .modelle import GespeicherteRechnung
 from .netz import ssl_kontext
@@ -52,6 +52,8 @@ def nachricht_erstellen(konfig: Konfiguration, rechnung: GespeicherteRechnung, p
         nachricht["Bcc"] = [_adresse(a) for a in e.bcc]
     nachricht["Subject"] = e.betreff.format_map(werte)
     nachricht.set_content(e.text.format_map(werte))
+    if e.html:
+        nachricht.add_alternative(mailhtml.rechnungsmail(konfig, rechnung), subtype="html")
     try:
         inhalt = pdf.read_bytes()
     except OSError as fehler:
@@ -60,7 +62,7 @@ def nachricht_erstellen(konfig: Konfiguration, rechnung: GespeicherteRechnung, p
         inhalt,
         maintype="application",
         subtype="pdf",
-        filename=f"Rechnung_{formate.dateiname(rechnung.nummer)}.pdf",
+        filename=mailhtml.pdf_name(rechnung.nummer),
     )
     return nachricht
 
@@ -152,6 +154,23 @@ class SmtpVersand:
                 self._dauerhafter_fehler = beschreibung
             self.schliessen()  # beim nächsten Versuch neu verbinden
             raise VersandFehler(beschreibung) from fehler
+
+
+class VorschauVersand(SmtpVersand):
+    """Schickt jede Mail zur Ansicht an eine eigene Adresse statt an den Käufer."""
+
+    def __init__(self, einstellungen: EmailEinstellungen, vorschau_an: str):
+        super().__init__(einstellungen)
+        self.vorschau_an = vorschau_an
+        self.probelauf = True
+
+    def senden(self, nachricht: EmailMessage, kennung: str) -> None:
+        betreff = nachricht["Subject"]
+        for kopf in ("To", "Cc", "Bcc", "Subject"):  # kein Empfänger außer der eigenen Adresse
+            del nachricht[kopf]
+        nachricht["To"] = _adresse(self.vorschau_an)
+        nachricht["Subject"] = f"[Vorschau] {betreff}"
+        super().senden(nachricht, kennung)
 
 
 class ProbeVersand:

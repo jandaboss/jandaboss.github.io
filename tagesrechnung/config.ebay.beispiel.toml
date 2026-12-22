@@ -43,10 +43,9 @@ eine_rechnung_pro = "kunde"     # kauft jemand am selben Tag mehrmals, gibt es e
 preise_sind = "brutto"          # eBay-Preise sind Endpreise
 standard_ust_satz = 19          # nur relevant ohne Kleinunternehmerregelung
 
-# Bezahlt wird über eBay → kein Zahlungsziel. Bewusst nicht „bereits bezahlt“: Wer per Klarna-Rechnung
-# oder Ratenkauf zahlt, schuldet den Betrag noch Klarna.
+# Bei eBay wird vor dem Versand bezahlt → kein Zahlungsziel.
 zahlungsziel_tage = 0
-zahlungshinweis = "Die Zahlung von {betrag} wird über eBay abgewickelt."
+zahlungshinweis = "Der Betrag von {betrag} ist bereits bezahlt."
 schlusstext = "Vielen Dank für Ihren Einkauf!"
 einleitung = """{anrede},
 
@@ -104,6 +103,8 @@ bcc = ["verkauf@example.com"]
 # Warn-Mail, wenn ein Lauf nicht klappt (z. B. eBay-Freigabe abgelaufen)
 fehler_an = ["verkauf@example.com"]
 
+# Gestaltete E-Mail mit den gekauften Artikeln. Der Text unten geht als einfache Fassung mit.
+html = true
 betreff = "Rechnung {nummer} zu Ihrer eBay-Bestellung"
 text = """Guten Tag {name},
 

@@ -88,6 +88,16 @@ class Rechnung:
 
 
 @dataclass(frozen=True)
+class Rechnungszeile:
+    """Kurzfassung einer Position für die E-Mail."""
+
+    artikel: str
+    menge: Decimal
+    einheit: str
+    gesamt: Decimal
+
+
+@dataclass(frozen=True)
 class GespeicherteRechnung:
     """Eine Rechnung, wie sie im Rechnungsbuch (SQLite) steht."""
 
@@ -106,3 +116,5 @@ class GespeicherteRechnung:
     letzter_fehler: str
     versendet_am: str
     bestellnummern: tuple[str, ...]
+    positionen: tuple[Rechnungszeile, ...] = ()  # leer bei Rechnungen aus älteren Programmversionen
+    versendet: bool = False  # Ware ist verschickt; leistungsdatum ist dann der Versandtag

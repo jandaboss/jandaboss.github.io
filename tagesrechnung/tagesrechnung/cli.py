@@ -13,7 +13,7 @@ from . import __version__, anschriften, ebay, formate
 from .ablauf import ausfuehren
 from .konfiguration import KonfigurationsFehler, laden
 from .rechnungsbuch import Rechnungsbuch
-from .versand import SmtpVersand, VersandFehler, probenachricht, warnmeldung
+from .versand import SmtpVersand, VersandFehler, VorschauVersand, probenachricht, warnmeldung
 
 log = logging.getLogger("tagesrechnung")
 
@@ -67,6 +67,10 @@ def _parser() -> argparse.ArgumentParser:
                    help="nichts versenden und nichts festschreiben; PDFs und E-Mails (.eml) in den Probelauf-Ordner")
     a.add_argument("--ohne-abrechnen-ab", action="store_true", dest="ohne_abrechnen_ab",
                    help="nur mit --probelauf: auch Bestellungen vor abrechnen_ab zeigen (zum Ausprobieren)")
+    a.add_argument("--bestellung", action="append", default=[], metavar="NUMMER",
+                   help="nur diese Bestellung abrechnen, auch wenn sie vor abrechnen_ab liegt (mehrfach möglich)")
+    a.add_argument("--vorschau-an", metavar="ADRESSE", dest="vorschau_an",
+                   help="Probelauf, der die E-Mails samt PDF an diese (eigene) Adresse schickt statt an die Käufer")
 
     l = befehle.add_parser("liste", parents=[gemeinsam], help="erstellte Rechnungen anzeigen")
     l.add_argument("--offen", action="store_true", help="nur noch nicht zugestellte Rechnungen")
@@ -101,6 +105,8 @@ def _parser() -> argparse.ArgumentParser:
     e = befehle.add_parser("ebay-pruefen", parents=[gemeinsam],
                            help="eBay-Bestellungen anzeigen und prüfen, ohne etwas abzurechnen")
     e.add_argument("--tage", type=int, default=7, help="so viele Tage zurückschauen (Standard: 7)")
+    e.add_argument("--suche", default="", metavar="WÖRTER",
+                   help="nur Bestellungen, in denen alle Wörter vorkommen (Artikel, Käufer, Bestellnummer)")
     return parser
 
 
@@ -151,29 +157,40 @@ def _ausfuehren(args, konfig) -> int:
     if args.nachholen < 0:
         log.error("--nachholen darf nicht negativ sein")
         return 2
+    versand = None
+    if args.vorschau_an:
+        if "@" not in args.vorschau_an:
+            log.error("--vorschau-an braucht eine E-Mail-Adresse")
+            return 2
+        args.probelauf = True
+        versand = VorschauVersand(konfig.email, args.vorschau_an.strip())
+    nur = frozenset(n.strip() for n in args.bestellung if n.strip())
+    if nur and not args.nachholen:
+        args.nachholen = 30  # die Bestellung darf älter sein als heute
     if args.ohne_abrechnen_ab and not args.probelauf:
         log.error("--ohne-abrechnen-ab geht nur zusammen mit --probelauf")
         return 2
-    if not args.probelauf and not konfig.email.smtp_server:
+    if (versand or not args.probelauf) and not konfig.email.smtp_server:
         log.error("Konfiguration: [email] smtp_server fehlt (für eine Vorschau ohne Versand: --probelauf)")
         return 2
 
     if args.probelauf:
-        log.info("PROBELAUF – es wird nichts versendet und das Rechnungsbuch bleibt unverändert")
+        log.info("PROBELAUF – %s und das Rechnungsbuch bleibt unverändert",
+                 f"alle E-Mails gehen nur an {args.vorschau_an}" if versand else "es wird nichts versendet")
     bericht = ausfuehren(konfig, stichtag, nachholen_tage=args.nachholen, probelauf=args.probelauf,
-                         abrechnen_ab_beachten=not args.ohne_abrechnen_ab)
+                         abrechnen_ab_beachten=not args.ohne_abrechnen_ab, versand=versand, nur_bestellungen=nur)
 
     log.info(
         "Fertig: %d Rechnung(en) erstellt, %d %s, %d Versandfehler, %d Datenfehler",
         len(bericht.erstellt),
         len(bericht.versendet),
-        "als .eml gespeichert" if args.probelauf else "versendet",
+        "zur Vorschau geschickt" if versand else "als .eml gespeichert" if args.probelauf else "versendet",
         len(bericht.fehlgeschlagen),
         len(bericht.datenfehler),
     )
     if args.probelauf:
         log.info("Vorschau liegt in %s", konfig.speicher.probelauf)
-    elif not bericht.erfolgreich and konfig.email.fehler_an:
+    elif not bericht.erfolgreich and konfig.email.fehler_an and not nur:
         _warnen(konfig, bericht)
     return 0 if bericht.erfolgreich else 1
 
@@ -367,6 +384,11 @@ def _ebay_pruefen(args, konfig) -> int:
     if not bestellungen:
         print(f"Keine eBay-Bestellungen seit dem {formate.datum(von)}.")
         return 0
+    if args.suche:
+        bestellungen = [b for b in bestellungen if b.passt_zu(args.suche)]
+        if not bestellungen:
+            print(f"Keine eBay-Bestellung seit dem {formate.datum(von)} passt zu „{args.suche}“.")
+            return 0
 
     abgerechnet: dict[str, str] = {}
     if konfig.speicher.datenbank.is_file():
@@ -394,6 +416,8 @@ def _ebay_pruefen(args, konfig) -> int:
         betrag = formate.betrag(b.betrag, symbol) if b.betrag is not None else "?"
         print(f"{b.nummer:<16}  {b.zeit:%d.%m.%Y %H:%M}  {b.kaeufer[:24]:<24}  {betrag:>11}  "
               f"{'ja' if b.hat_email else 'NEIN':<6}  {status}")
+        for artikel in b.artikel:
+            print(f"{'':<18}{artikel}")
         if b.hinweis and not b.fehler:
             print(f"{'':<18}Käuferhinweis: „{b.hinweis}“")
     bis = ebay.EbayKonto(einst).freigabe_bis()
