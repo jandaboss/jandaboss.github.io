@@ -13,7 +13,7 @@ from . import __version__, anschriften, ebay, formate
 from .ablauf import ausfuehren
 from .konfiguration import KonfigurationsFehler, laden
 from .rechnungsbuch import Rechnungsbuch
-from .versand import SmtpVersand, VersandFehler, probenachricht
+from .versand import SmtpVersand, VersandFehler, probenachricht, warnmeldung
 
 log = logging.getLogger("tagesrechnung")
 
@@ -24,7 +24,7 @@ und schickt sie dem Kunden per E-Mail.
 Beispiele:
   python -m tagesrechnung ausfuehren --probelauf          Vorschau, nichts wird versendet
   python -m tagesrechnung ausfuehren                      Rechnungen für heute erstellen und versenden
-  python -m tagesrechnung ausfuehren --nachholen 7        … plus Liegengebliebenes der 7 Vortage (täglicher Lauf)
+  python -m tagesrechnung ausfuehren --nachholen 13       … plus Liegengebliebenes der 13 Vortage (täglicher Lauf)
   python -m tagesrechnung ausfuehren --datum gestern      … für die Bestellungen von gestern
   python -m tagesrechnung liste --offen                   noch nicht zugestellte Rechnungen
   python -m tagesrechnung testmail ich@example.de         SMTP-Einstellungen testen
@@ -173,7 +173,30 @@ def _ausfuehren(args, konfig) -> int:
     )
     if args.probelauf:
         log.info("Vorschau liegt in %s", konfig.speicher.probelauf)
+    elif not bericht.erfolgreich and konfig.email.fehler_an:
+        _warnen(konfig, bericht)
     return 0 if bericht.erfolgreich else 1
+
+
+def _warnen(konfig, bericht) -> None:
+    """Schickt dem Betreiber eine Warn-Mail – damit Probleme nicht tagelang unbemerkt bleiben."""
+    probleme = list(bericht.datenfehler) + [f"Rechnung {n} nicht zugestellt: {f}" for n, f in bericht.fehlgeschlagen]
+    text = " ".join(probleme)
+    if "ebay-verbinden" in text:
+        hinweis = ("Abhilfe: Die eBay-Freigabe ist abgelaufen oder wurde widerrufen. Im Programmordner "
+                   "./tagesrechnung.sh ebay-verbinden ausführen und danach einmal "
+                   "./tagesrechnung.sh ausfuehren --nachholen 13 starten.")
+    elif "nicht erreichbar" in text:
+        hinweis = "Vermutlich nur eine Netzwerkstörung – der nächste Lauf holt alles nach."
+    else:
+        hinweis = "Bitte das Protokoll ansehen oder die Bestellung von Hand prüfen."
+    datum = formate.datum(datetime.now(konfig.speicher.zeitzone).date())
+    try:
+        with SmtpVersand(konfig.email) as versand:
+            versand.senden(warnmeldung(konfig, konfig.email.fehler_an, datum, probleme, hinweis), "warnung")
+        log.info("Warn-Mail an %s geschickt", ", ".join(konfig.email.fehler_an))
+    except VersandFehler as fehler:
+        log.error("Warn-Mail konnte nicht verschickt werden: %s", fehler)
 
 
 def _liste(args, konfig) -> int:

@@ -6,7 +6,7 @@
 
 $Ordner = (Resolve-Path "$PSScriptRoot\..").Path
 $Programm = Join-Path $Ordner ".venv\Scripts\tagesrechnung.exe"
-$Argumente = "ausfuehren -c `"$Ordner\config.toml`" --nachholen 7 --logdatei `"$Ordner\tagesrechnung.log`""
+$Argumente = "ausfuehren -c `"$Ordner\config.toml`" --nachholen 13 --logdatei `"$Ordner\tagesrechnung.log`""
 
 $Aktion = New-ScheduledTaskAction -Execute $Programm -Argument $Argumente -WorkingDirectory $Ordner
 $Ausloeser = New-ScheduledTaskTrigger -Daily -At "23:55"

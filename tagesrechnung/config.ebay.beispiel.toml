@@ -99,6 +99,8 @@ benutzer = "verkauf@example.com"
 passwort_env = "TAGESRECHNUNG_SMTP_PASSWORT"
 # Kopie jeder Rechnung an Sie selbst – so sehen Sie, was rausgeht
 bcc = ["verkauf@example.com"]
+# Warn-Mail, wenn ein Lauf nicht klappt (z. B. eBay-Freigabe abgelaufen)
+fehler_an = ["verkauf@example.com"]
 
 betreff = "Rechnung {nummer} zu Ihrer eBay-Bestellung"
 text = """Guten Tag {name},

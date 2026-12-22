@@ -5,4 +5,4 @@
 # ~/.tagesrechnung.env enthält (chmod 600 ~/.tagesrechnung.env):
 #   TAGESRECHNUNG_SMTP_PASSWORT=geheim
 #   TAGESRECHNUNG_EBAY_SECRET=PRD-…
-55 23 * * *  set -a; . "$HOME/.tagesrechnung.env"; set +a; cd /opt/tagesrechnung && .venv/bin/tagesrechnung ausfuehren -c config.toml --nachholen 7 --logdatei tagesrechnung.log
+55 23 * * *  set -a; . "$HOME/.tagesrechnung.env"; set +a; cd /opt/tagesrechnung && .venv/bin/tagesrechnung ausfuehren -c config.toml --nachholen 13 --logdatei tagesrechnung.log

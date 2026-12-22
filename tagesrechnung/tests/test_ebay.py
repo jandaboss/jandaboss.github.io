@@ -451,3 +451,98 @@ def test_cli_verbinden_fehler(projekt, server):
     projekt.extra["ebay"] = ""
     projekt.konfig()
     assert cli.main(["ebay-verbinden", "-c", str(projekt.config), "--adresse", "x"]) == 2
+
+
+# --- Verbindungsstörungen ------------------------------------------------------------------------------
+
+
+class _Antwort:
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def read(self):
+        return b'{"orders": [], "total": 0}'
+
+
+def test_verbindungsabbruch_wird_wiederholt(monkeypatch):
+    import urllib.request
+
+    versuche, pausen = [], []
+
+    def urlopen(anfrage, timeout=None, context=None):
+        versuche.append(anfrage.full_url)
+        if len(versuche) < 3:
+            raise ConnectionResetError(54, "Connection reset by peer")
+        return _Antwort()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(ebay.time, "sleep", pausen.append)
+    assert ebay._http("GET", "https://api.ebay.com/x", {}) == (200, b'{"orders": [], "total": 0}')
+    assert len(versuche) == 3 and pausen == [20, 60]
+
+
+def test_dauerhafte_stoerung_wird_gemeldet(monkeypatch):
+    import urllib.request
+
+    def urlopen(anfrage, timeout=None, context=None):
+        raise ConnectionResetError(54, "Connection reset by peer")
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(ebay.time, "sleep", lambda s: None)
+    with pytest.raises(ebay.EbayFehler, match="eBay ist nicht erreichbar"):
+        ebay._http("GET", "https://api.ebay.com/x", {})
+
+
+def test_warnmail_wenn_ebay_freigabe_widerrufen(projekt, server, monkeypatch):
+    import smtplib
+
+    gesendet = []
+
+    class Smtp:
+        def __init__(self, *a, **k):
+            pass
+
+        def starttls(self, context=None):
+            pass
+
+        def login(self, *a):
+            pass
+
+        def send_message(self, nachricht):
+            gesendet.append(nachricht)
+
+        def quit(self):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(smtplib, "SMTP", Smtp)
+    verbunden(projekt.einstellung("email", 'fehler_an = "chef@test.example"'), server)
+    # eBay hat die Freigabe widerrufen
+    datei = projekt.ordner / "ebay-zugang.json"
+    daten = json.loads(datei.read_text())
+    daten["refresh_token"], daten["access_token_ablauf"] = "widerrufen", 0
+    datei.write_text(json.dumps(daten))
+
+    assert cli.main(["ausfuehren", "-c", str(projekt.config), "--datum", "22.11.2026"]) == 1
+    (warnung,) = gesendet
+    assert warnung["To"] == "chef@test.example"
+    assert warnung["Subject"].startswith("Tagesrechnung: Problem beim Lauf am")
+    text = warnung.get_body(("plain",)).get_content()
+    assert "invalid_grant" in text and "./tagesrechnung.sh ebay-verbinden" in text
+
+
+def test_keine_warnmail_im_probelauf_oder_ohne_fehler_an(projekt, server, monkeypatch):
+    import smtplib
+
+    monkeypatch.setattr(smtplib, "SMTP", lambda *a, **k: pytest.fail("keine Mail erwartet"))
+    projekt.ebay().konfig()  # nicht verbunden → Fehler, aber keine Warn-Mail konfiguriert
+    assert cli.main(["ausfuehren", "-c", str(projekt.config), "--datum", "22.11.2026"]) == 1
+    projekt.einstellung("email", 'fehler_an = "chef@test.example"').konfig()
+    assert cli.main(["ausfuehren", "-c", str(projekt.config), "--datum", "22.11.2026", "--probelauf"]) == 1

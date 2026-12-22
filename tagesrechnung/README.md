@@ -155,7 +155,7 @@ wiederholen.
 
 ```bash
 tagesrechnung ebay-pruefen --tage 14       # zeigt die Bestellungen und was mit ihnen passieren würde
-tagesrechnung ausfuehren --nachholen 7 --probelauf
+tagesrechnung ausfuehren --nachholen 13 --probelauf
 ```
 
 ### Was mit eBay-Bestellungen passiert
@@ -163,7 +163,7 @@ tagesrechnung ausfuehren --nachholen 7 --probelauf
 | Bestellung                                   | Verhalten                                                        |
 |----------------------------------------------|------------------------------------------------------------------|
 | bezahlt                                      | Rechnung wird erstellt und verschickt                            |
-| noch nicht bezahlt (z. B. Auktion)           | wartet; wird abgerechnet, sobald bezahlt (mit `--nachholen 7`)   |
+| noch nicht bezahlt (z. B. Auktion)           | wartet; wird abgerechnet, sobald bezahlt (mit `--nachholen 13`)  |
 | storniert, Storno beantragt oder voll erstattet | keine Rechnung                                                |
 | teilweise erstattet                          | wird gemeldet – bitte von Hand abrechnen                         |
 | Summe passt nicht zum eBay-Gesamtbetrag      | wird gemeldet statt mit falschem Betrag abgerechnet              |
@@ -252,7 +252,7 @@ unverändert. Die Nummern im Probelauf sind die, die der echte Lauf vergeben wü
 
 ### 5. Jeden Abend automatisch
 
-Empfohlen: **täglich um 23:55 Uhr** mit `--nachholen 7`. Bestellungen, die nach dem Lauf noch
+Empfohlen: **täglich um 23:55 Uhr** mit `--nachholen 13`. Bestellungen, die nach dem Lauf noch
 eingehen (23:55–23:59 Uhr), die erst später bezahlt werden, und Tage, an denen der Rechner aus war, werden
 beim nächsten Lauf automatisch mit abgerechnet. Bereits abgerechnete Bestellungen werden dabei
 übersprungen.
@@ -265,6 +265,11 @@ beim nächsten Lauf automatisch mit abgerechnet. Bereits abgerechnete Bestellung
 
 Wichtig: Das Programm muss auf einem Rechner oder Server laufen, der um diese Zeit eingeschaltet ist und
 die Bestelldaten erreicht. GitHub Pages (diese Website) kann keine Programme ausführen.
+
+**Warnung bei Problemen:** Mit `fehler_an = ["ihre@adresse.de"]` im Abschnitt `[email]` bekommen Sie eine
+E-Mail, sobald ein Lauf nicht klappt, etwa wenn die eBay-Freigabe abgelaufen ist. Auf dem Mac erscheint
+zusätzlich eine Mitteilung. Bricht die Verbindung kurz ab, versucht das Programm es nach 20 und 60 Sekunden
+erneut.
 
 Am **Rückgabewert** erkennt die Zeitsteuerung, ob alles geklappt hat: `0` = alles versendet,
 `1` = Versand- oder Datenfehler (Details im Log), `2` = Konfigurations- oder Bedienfehler.
@@ -296,7 +301,7 @@ Käufer am selben Tag noch mehr gekauft hat. Die Einträge stehen in `rechnungsa
 funktionieren genauso für CSV- und SQLite-Bestellungen. Ist die Bestellung schon abgerechnet, warnt der
 Befehl. Die bestehende Rechnung muss dann von Hand korrigiert werden.
 
-Angehaltene Bestellungen holt der tägliche Lauf mit `--nachholen 7` noch bis zu 7 Tage lang nach. Danach
+Angehaltene Bestellungen holt der tägliche Lauf mit `--nachholen 13` noch bis zu 13 Tage lang nach. Danach
 bitte mit `--datum` gezielt abrechnen.
 
 ## Rechnungsnummern
@@ -317,7 +322,7 @@ tagesrechnung nummernkreis                 # aktuellen Stand anzeigen
 
 ```bash
 tagesrechnung ausfuehren                    # Bestellungen von heute abrechnen und versenden
-tagesrechnung ausfuehren --nachholen 7      # … plus noch nicht abgerechnete der 7 Vortage
+tagesrechnung ausfuehren --nachholen 13     # … plus noch nicht abgerechnete der 13 Vortage
 tagesrechnung ausfuehren --datum gestern    # bestimmter Tag: gestern, 2026-11-22, 22.11.2026
 tagesrechnung ausfuehren --probelauf        # Vorschau, nichts wird versendet oder festgeschrieben
 tagesrechnung liste                         # alle Rechnungen mit Versandstatus

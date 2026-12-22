@@ -6,7 +6,8 @@
 #   bash deploy/macos/zeitplan.sh status   anzeigen
 #
 # Schläft der Mac um 23:55 Uhr, startet der Lauf beim Aufwachen. Ist er ausgeschaltet, holt der
-# nächste Lauf die Bestellungen nach (--nachholen 7). Ausgaben stehen in tagesrechnung.log.
+# nächste Lauf die Bestellungen nach (--nachholen 13: eBay liefert die Käufer-E-Mail nur etwa
+# 14 Tage lang). Ausgaben stehen in tagesrechnung.log. Bei Problemen erscheint eine Mitteilung.
 set -e
 
 ORDNER="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -44,7 +45,7 @@ case "${1:-status}" in
     <string>$(xml "$ORDNER/tagesrechnung.sh")</string>
     <string>ausfuehren</string>
     <string>--nachholen</string>
-    <string>7</string>
+    <string>13</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict>

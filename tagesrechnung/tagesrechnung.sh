@@ -40,4 +40,13 @@ case "$1" in
 esac
 befehl="$1"
 shift
+if [ "$befehl" = "ausfuehren" ] && command -v osascript >/dev/null 2>&1; then
+  # Der tägliche Lauf passiert unbeaufsichtigt: bei Problemen eine macOS-Mitteilung zeigen.
+  rc=0
+  "$PROGRAMM" "$befehl" -c "$ORDNER/config.toml" "$@" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    osascript -e 'display notification "Beim letzten Lauf gab es ein Problem. Details stehen in tagesrechnung.log." with title "Tagesrechnung"' >/dev/null 2>&1 || true
+  fi
+  exit "$rc"
+fi
 exec "$PROGRAMM" "$befehl" -c "$ORDNER/config.toml" "$@"

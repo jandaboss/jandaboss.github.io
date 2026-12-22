@@ -159,6 +159,7 @@ class EmailEinstellungen:
     passwort_env: str = "TAGESRECHNUNG_SMTP_PASSWORT"
     antwort_an: str = ""
     bcc: list[str] = field(default_factory=list)
+    fehler_an: list[str] = field(default_factory=list)  # bekommt eine E-Mail, wenn ein Lauf Probleme hat
     betreff: str = STANDARD_BETREFF
     text: str = STANDARD_MAILTEXT
     zeitlimit_sekunden: int = 30
@@ -438,11 +439,16 @@ def _email(l: _Leser) -> EmailEinstellungen:
     absender = l.text("absender")
     if "@" not in absender:
         raise KonfigurationsFehler("[email] absender muss eine E-Mail-Adresse sein")
-    bcc = l.daten.get("bcc", [])
-    if isinstance(bcc, str):
-        bcc = [bcc] if bcc.strip() else []
-    if not isinstance(bcc, list) or not all(isinstance(a, str) and "@" in a for a in bcc):
-        raise KonfigurationsFehler("[email] bcc muss eine E-Mail-Adresse oder eine Liste davon sein")
+    def adressen(schluessel: str) -> list[str]:
+        wert = l.daten.get(schluessel, [])
+        if isinstance(wert, str):
+            wert = [wert] if wert.strip() else []
+        if not isinstance(wert, list) or not all(isinstance(a, str) and "@" in a for a in wert):
+            raise KonfigurationsFehler(f"[email] {schluessel} muss eine E-Mail-Adresse oder eine Liste davon sein")
+        return [a.strip() for a in wert]
+
+    bcc = adressen("bcc")
+    fehler_an = adressen("fehler_an")
     return EmailEinstellungen(
         absender=absender,
         absender_name=l.text("absender_name", ""),
@@ -453,7 +459,8 @@ def _email(l: _Leser) -> EmailEinstellungen:
         passwort=l.text("passwort", ""),
         passwort_env=l.text("passwort_env", "TAGESRECHNUNG_SMTP_PASSWORT"),
         antwort_an=l.text("antwort_an", ""),
-        bcc=[a.strip() for a in bcc],
+        bcc=bcc,
+        fehler_an=fehler_an,
         betreff=l.vorlage("betreff", STANDARD_BETREFF),
         text=l.vorlage("text", STANDARD_MAILTEXT),
         zeitlimit_sekunden=l.ganzzahl("zeitlimit_sekunden", 30),

@@ -13,5 +13,5 @@ WorkingDirectory=/opt/tagesrechnung
 #   TAGESRECHNUNG_SMTP_PASSWORT=geheim
 #   TAGESRECHNUNG_EBAY_SECRET=PRD-…
 EnvironmentFile=/etc/tagesrechnung/geheim.env
-# --nachholen 7: auch Bestellungen der Vortage, die erst später bezahlt wurden (z. B. Auktionen)
-ExecStart=/opt/tagesrechnung/.venv/bin/tagesrechnung ausfuehren -c /etc/tagesrechnung/config.toml --nachholen 7
+# --nachholen 13: auch Bestellungen der Vortage, die erst später bezahlt wurden oder wegen einer Störung liegen blieben
+ExecStart=/opt/tagesrechnung/.venv/bin/tagesrechnung ausfuehren -c /etc/tagesrechnung/config.toml --nachholen 13

@@ -76,6 +76,20 @@ def probenachricht(konfig: Konfiguration, empfaenger: str) -> EmailMessage:
     return nachricht
 
 
+def warnmeldung(konfig: Konfiguration, empfaenger: list[str], datum: str, probleme: list[str],
+                hinweis: str) -> EmailMessage:
+    """E-Mail an den Shop-Betreiber, wenn ein Lauf Probleme hatte."""
+    nachricht = _grundgeruest(konfig.email, konfig.firma.name)
+    nachricht["To"] = [_adresse(a) for a in empfaenger]
+    nachricht["Subject"] = f"Tagesrechnung: Problem beim Lauf am {datum}"
+    zeilen = "\n".join(f"• {p}" for p in probleme)
+    nachricht.set_content(
+        f"Beim Lauf am {datum} ist nicht alles geklappt:\n\n{zeilen}\n\n{hinweis}\n\n"
+        "Details stehen in tagesrechnung.log. Diese Nachricht kommt bei jedem Lauf mit Problemen.\n"
+    )
+    return nachricht
+
+
 class SmtpVersand:
     """Versendet über einen SMTP-Server. Die Verbindung wird für alle Mails eines Laufs wiederverwendet."""
 

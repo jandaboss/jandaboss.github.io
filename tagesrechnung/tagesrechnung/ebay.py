@@ -75,15 +75,26 @@ def betrifft_rechnung(hinweis: str) -> bool:
 # --- HTTP ---------------------------------------------------------------------------------------
 
 
+# Wartezeiten (Sekunden) vor erneuten Versuchen, wenn die Verbindung scheitert – z. B. weil der Mac
+# gerade aufgewacht ist und das Netz noch nicht steht. Antworten mit Fehlercode werden nicht wiederholt.
+WARTEZEITEN = (20, 60)
+
+
 def _http(methode: str, url: str, kopf: dict[str, str], daten: bytes | None = None) -> tuple[int, bytes]:
-    anfrage = urllib.request.Request(url, data=daten, headers=kopf, method=methode)
-    try:
-        with urllib.request.urlopen(anfrage, timeout=60, context=ssl_kontext()) as antwort:
-            return antwort.status, antwort.read()
-    except urllib.error.HTTPError as fehler:
-        return fehler.code, fehler.read()
-    except (urllib.error.URLError, TimeoutError, OSError) as fehler:
-        raise EbayFehler(f"eBay ist nicht erreichbar ({getattr(fehler, 'reason', fehler)})") from None
+    for versuch in range(len(WARTEZEITEN) + 1):
+        anfrage = urllib.request.Request(url, data=daten, headers=kopf, method=methode)
+        try:
+            with urllib.request.urlopen(anfrage, timeout=60, context=ssl_kontext()) as antwort:
+                return antwort.status, antwort.read()
+        except urllib.error.HTTPError as fehler:
+            return fehler.code, fehler.read()
+        except (urllib.error.URLError, TimeoutError, OSError) as fehler:
+            grund = getattr(fehler, "reason", fehler)
+            if versuch == len(WARTEZEITEN):
+                raise EbayFehler(f"eBay ist nicht erreichbar ({grund})") from None
+            log.warning("eBay nicht erreichbar (%s) – neuer Versuch in %d Sekunden", grund, WARTEZEITEN[versuch])
+            time.sleep(WARTEZEITEN[versuch])
+    raise AssertionError("unerreichbar")
 
 
 def _fehlertext(status: int, inhalt: bytes) -> str:
